@@ -21,6 +21,12 @@ class TestSky(unittest.TestCase):
         self.assertEqual(d["stations"], [["Smithfield", 53.3477, -6.2782, 30]])
         self.assertEqual(d["bikes"], [[12]])
 
+    def test_sky_only_rewritten_when_hourly_table_rebuilt(self):
+        r = lambda uid, st: {"unique_id": uid, "status": st}
+        self.assertTrue(transform.sky_is_current([r("model.dublin_bikes.fct_station_hour", "success")]))
+        self.assertFalse(transform.sky_is_current([r("model.dublin_bikes.fct_station_hour", "skipped")]))
+        self.assertFalse(transform.sky_is_current([r("test.dublin_bikes.assert_fresh_data", "fail")]))
+
 
 if __name__ == "__main__":
     unittest.main()

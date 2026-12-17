@@ -40,6 +40,15 @@ class TestIngest(unittest.TestCase):
         with mock.patch("urllib.request.urlopen", side_effect=[err(503)] * 4), mock.patch("time.sleep"):
             self.assertRaises(urllib.error.HTTPError, ingest.get, "https://x/u")
 
+    def test_feed_down_skips_the_run_but_real_faults_fail(self):
+        err = lambda code: urllib.error.HTTPError(ingest.GBFS, code, "", {}, None)
+        with mock.patch("huggingface_hub.HfApi") as hf, mock.patch.object(ingest, "get", side_effect=err(503)):
+            self.assertIsNone(ingest.main())  # no exception: the run ends green, with a warning
+            hf.return_value.create_commit.assert_not_called()
+        with mock.patch("huggingface_hub.HfApi"), mock.patch.object(ingest, "get", side_effect=err(404)):
+            with self.assertRaises(urllib.error.HTTPError):
+                ingest.main()
+
 
 if __name__ == "__main__":
     unittest.main()

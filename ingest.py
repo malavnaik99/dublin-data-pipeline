@@ -9,6 +9,7 @@ GBFS = "https://api.cyclocity.fr/contracts/dublin/gbfs/v3/gbfs.json"
 # Met Éireann observation stations tried in order; the first that answers is used.
 WEATHER = [f"https://prodapi.metweb.ie/observations/{s}/today" for s in ("dublin", "dublin-airport", "casement")]
 REPO = os.environ.get("HF_DATASET", "Malavnaik/dublin-bikes-weather-raw")
+BUSY = (429, 500, 502, 503, 504)  # "busy or down for now" answers: worth retrying
 
 CARD = """---
 license: cc-by-4.0
@@ -37,7 +38,7 @@ def get(url, tries=4, wait=15):
             with urllib.request.urlopen(req, timeout=30) as r:
                 return json.load(r)
         except (urllib.error.URLError, TimeoutError) as e:
-            if isinstance(e, urllib.error.HTTPError) and e.code not in (429, 500, 502, 503, 504) or attempt == tries - 1:
+            if isinstance(e, urllib.error.HTTPError) and e.code not in BUSY or attempt == tries - 1:
                 raise
             print(f"{url} not available ({e}), retrying")
             time.sleep(wait * 2 ** attempt)  # 15s, 30s, 60s
@@ -78,8 +79,17 @@ def main():
     if not exists("README.md"):
         files["README.md"] = CARD.encode()
 
-    urls = feed_urls(get(GBFS))
-    stations = get(urls["station_status"])["data"]["stations"]
+    try:
+        urls = feed_urls(get(GBFS))
+        stations = get(urls["station_status"])["data"]["stations"]
+    except (urllib.error.URLError, TimeoutError) as e:
+        if isinstance(e, urllib.error.HTTPError) and e.code not in BUSY:
+            raise  # a real fault (e.g. the feed moved): fail, so 3 in a row pause the collector
+        # The city's feed is down through every retry: skip this snapshot rather than fail, so a short outage can't
+        # trip the 3-failure pause (on 16 Dec 2026 a 25-minute one stopped collection for 16 hours).
+        # A long outage still shows: malavnaik.com's hourly check flags bike data over 2 hours old.
+        print(f"::warning::Bike feed down ({e}); no snapshot this run, trying again next run")
+        return
     if not stations:
         sys.exit("Bike feed returned no stations")
     files[f"raw/bikes/date={day}/{now:%H%M%S}.parquet"] = parquet(flat(stations, fetched_at))
