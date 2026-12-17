@@ -72,6 +72,13 @@ def sky(con):
             "bikes": [[bikes.get((s, h)) for h, _ in hours] for s, *_ in stations]}
 
 
+def sky_is_current(results):
+    """Rewrite sky/latest.json only when this run rebuilt the hourly table: otherwise the file would carry a fresh
+    time but old hours, and the website would show yesterday's bikes as live."""
+    return any(r["unique_id"].endswith(".fct_station_hour") and r["unique_id"].startswith("model.") and r["status"] == "success"
+               for r in results)
+
+
 def main():
     api = HfApi()
     snapshot_download(RAW, repo_type="dataset", local_dir="raw_data", allow_patterns=["raw/*"])
@@ -95,12 +102,16 @@ def main():
     dash = dashboard(con)
     json.dump(dash, open("warehouse/dashboard.json", "w"), indent=1, default=str)
     print("DASHBOARD", json.dumps(dash, default=str))
-    os.makedirs("warehouse/sky", exist_ok=True)
-    json.dump(sky(con), open("warehouse/sky/latest.json", "w"), separators=(",", ":"))
+    if sky_is_current(results):
+        os.makedirs("warehouse/sky", exist_ok=True)
+        json.dump(sky(con), open("warehouse/sky/latest.json", "w"), separators=(",", ":"))
+    else:  # an old file goes stale on the website, which then shows its saved snapshot and opens an issue
+        print("::warning::fct_station_hour wasn't rebuilt (a check failed before it), so sky/latest.json is left as it was")
     con.close()
     log = {"run_at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "ok": build.returncode == 0,
            "tests_passed": sum(r["status"] == "pass" for r in tests), "tests_total": len(tests),
            "failed": [r["unique_id"].split(".")[2] for r in results if r["status"] in ("fail", "error")],
+           "warned": [r["unique_id"].split(".")[2] for r in results if r["status"] == "warn"],
            "rows": counts, "newest_hour_utc": str(newest)}
     json.dump(log, open("warehouse/run_log.json", "w"), indent=1)
     open("warehouse/README.md", "w").write(CARD)
