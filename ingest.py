@@ -84,9 +84,8 @@ def main():
         stations = get(urls["station_status"])["data"]["stations"]
     except (urllib.error.URLError, TimeoutError) as e:
         if isinstance(e, urllib.error.HTTPError) and e.code not in BUSY:
-            raise  # a real fault (e.g. the feed moved): fail, so 3 in a row pause the collector
-        # The city's feed is down through every retry: skip this snapshot rather than fail, so a short outage can't
-        # trip the 3-failure pause (on 16 Dec 2026 a 25-minute one stopped collection for 16 hours).
+            raise  # a real fault (e.g. the feed moved): fail, so the run shows red
+        # The city's feed is down through every retry: skip this snapshot rather than fail; a short outage is normal.
         # A long outage still shows: malavnaik.com's hourly check flags bike data over 2 hours old.
         print(f"::warning::Bike feed down ({e}); no snapshot this run, trying again next run")
         return
