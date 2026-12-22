@@ -1,4 +1,4 @@
-"""Daily: download the raw snapshots and yesterday's warehouse, run dbt (models + tests), publish the marts.
+"""Hourly: download the raw snapshots and the last run's warehouse, run dbt (models + tests), publish the marts.
 The DuckDB warehouse file is kept in a Hugging Face dataset so the incremental fact table carries over between runs."""
 import json, os, re, subprocess, sys
 from datetime import datetime, timezone
@@ -17,7 +17,7 @@ tags: [dublin, bikes, weather, dbt, duckdb]
 ---
 # Dublin Bikes + Weather (modelled)
 
-Daily output of the dbt models in [dublin-data-pipeline](https://github.com/malavnaik99/dublin-data-pipeline), built from
+Hourly output of the dbt models in [dublin-data-pipeline](https://github.com/malavnaik99/dublin-data-pipeline), built from
 [the raw snapshots](https://huggingface.co/datasets/Malavnaik/dublin-bikes-weather-raw).
 
 | File | Grain |
